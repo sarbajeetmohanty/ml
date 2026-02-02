@@ -292,6 +292,25 @@ function ensureUserBusinessId(sheet, rowIndex, businessId) {
   sheet.getRange(rowIndex, col).setValue(businessId);
 }
 
+function getBusinessIndexForSheet(sheetName) {
+  switch (sheetName) {
+    case CONFIG.TABS.SALES:
+      return CONFIG.COLUMNS.SALES.length - 1;
+    case CONFIG.TABS.PRODUCTS:
+      return CONFIG.COLUMNS.PRODUCTS.length - 1;
+    case CONFIG.TABS.LEADS:
+      return CONFIG.COLUMNS.LEADS.length - 1;
+    case CONFIG.TABS.EXPENSES:
+      return CONFIG.COLUMNS.EXPENSES.length - 1;
+    case CONFIG.TABS.USERS:
+      return CONFIG.COLUMNS.USERS.length - 1;
+    case CONFIG.TABS.SETTINGS:
+      return CONFIG.COLUMNS.SETTINGS.length - 1;
+    default:
+      return -1;
+  }
+}
+
 // ============================================
 // USER AUTHENTICATION
 // ============================================
@@ -451,21 +470,27 @@ function handleSignup(data, e, headers) {
       businessMeta = biz;
       role = 'Viewer';
       approvedBy = '';
+    } else if (accountType === 'create') {
+      if (!businessName) {
+        return jsonResponse(false, 'Business name is required', {}, headers);
+      }
+      businessMeta = createBusiness(businessName, id);
+      businessId = businessMeta.id;
+      role = 'Owner';
+      approvedBy = 'SYSTEM';
     } else {
       const defaultBiz = getDefaultBusiness();
-      const needsNewBusiness = (accountType === 'create') || (defaultBiz && users.length === 1 && !accountType);
-      if (needsNewBusiness) {
-        if (!businessName) {
-          return jsonResponse(false, 'Business name is required', {}, headers);
-        }
-        businessMeta = createBusiness(businessName, id);
-        businessId = businessMeta.id;
+      if (users.length === 1) {
+        businessId = defaultBiz.id;
+        businessMeta = defaultBiz;
+        role = 'Owner';
+        approvedBy = 'SYSTEM';
       } else {
         businessId = defaultBiz.id;
         businessMeta = defaultBiz;
+        role = 'Viewer';
+        approvedBy = '';
       }
-      role = 'Owner';
-      approvedBy = 'SYSTEM';
     }
 
     const hashedPassword = hashPassword(password);
@@ -655,12 +680,17 @@ function getUsers(token, headers) {
   try {
     const userData = getUserByToken(token);
     const currentUser = getUserById(userData.userId);
+    const businessId = currentUser.businessId || getDefaultBusiness().id;
+    const businessIndex = CONFIG.COLUMNS.USERS.length - 1;
+    const defaultBiz = getDefaultBusiness().id;
     
     const sheet = getSheet(CONFIG.TABS.USERS);
     const data = sheet.getDataRange().getValues();
     
     const users = [];
     for (let i = 1; i < data.length; i++) {
+      const rowBusinessId = getRowBusinessId(data[i], businessIndex, defaultBiz);
+      if (rowBusinessId !== businessId) continue;
       users.push({
         id: data[i][0],
         name: data[i][1],
@@ -669,7 +699,8 @@ function getUsers(token, headers) {
         active: data[i][5],
         approvedBy: data[i][6],
         lastLogin: data[i][7] ? formatDate(data[i][7]) : 'Never',
-        timestamp: data[i][10]
+        timestamp: data[i][10],
+        businessId: rowBusinessId
       });
     }
     
@@ -683,6 +714,7 @@ function saveUser(data, token, headers) {
   try {
     const userData = getUserByToken(token);
     const currentUser = getUserById(userData.userId);
+    const businessId = currentUser.businessId || getDefaultBusiness().id;
     
     if (currentUser.role !== 'Owner' && currentUser.role !== 'Manager') {
       return jsonResponse(false, 'Access denied. Only Owners and Managers can create users.', {}, headers);
@@ -719,7 +751,8 @@ function saveUser(data, token, headers) {
       '',
       0,
       '',
-      new Date()
+      new Date(),
+      businessId
     ]);
     
     logAudit('CREATE_USER', currentUser.id, 'User', id, {}, data, '');
@@ -734,6 +767,7 @@ function approveUser(data, token, headers) {
   try {
     const userData = getUserByToken(token);
     const currentUser = getUserById(userData.userId);
+    const businessId = currentUser.businessId || getDefaultBusiness().id;
     
     if (currentUser.role !== 'Owner') {
       return jsonResponse(false, 'Only Owners can approve users', {}, headers);
@@ -741,9 +775,15 @@ function approveUser(data, token, headers) {
     
     const sheet = getSheet(CONFIG.TABS.USERS);
     const users = sheet.getDataRange().getValues();
+    const businessIndex = CONFIG.COLUMNS.USERS.length - 1;
+    const defaultBiz = getDefaultBusiness().id;
     
     for (let i = 1; i < users.length; i++) {
       if (users[i][0] === data.userId) {
+        const rowBusinessId = getRowBusinessId(users[i], businessIndex, defaultBiz);
+        if (rowBusinessId !== businessId) {
+          return jsonResponse(false, 'Access denied', {}, headers);
+        }
         sheet.getRange(i + 1, 7).setValue(currentUser.id); // Set approvedBy
         sheet.getRange(i + 1, 5).setValue(data.role || 'Viewer'); // Set role
         
@@ -771,7 +811,8 @@ function deleteUser(userId, token, headers) {
     return jsonResponse(false, 'Cannot delete yourself', {}, headers);
   }
   
-  return deleteRecord(CONFIG.TABS.USERS, userId, token, 'User', headers);
+  const businessId = currentUser.businessId || getDefaultBusiness().id;
+  return deleteRecord(CONFIG.TABS.USERS, userId, token, 'User', headers, businessId);
 }
 
 // ============================================
@@ -954,6 +995,7 @@ function getExpensesData(businessId) {
 function saveSale(data, token, e, headers) {
   try {
     const userData = getUserByToken(token);
+    const businessId = userData ? userData.businessId : getDefaultBusiness().id;
     const sheet = getSheet(CONFIG.TABS.SALES);
     
     const id = 'SAL' + Date.now();
@@ -971,8 +1013,11 @@ function saveSale(data, token, e, headers) {
       data.status || 'Paid',
       sanitizeInput(data.notes),
       userData.userId,
-      new Date()
+      new Date(),
+      businessId
     ]);
+
+    adjustProductStockByName(data.product, parseFloat(data.quantity) || 0, businessId);
     
     logAudit('CREATE_SALE', userData.userId, 'Sale', id, {}, data, '');
     
@@ -982,9 +1027,36 @@ function saveSale(data, token, e, headers) {
   }
 }
 
+function adjustProductStockByName(productName, qty, businessId) {
+  if (!productName || qty <= 0) return;
+  const sheet = getSheet(CONFIG.TABS.PRODUCTS);
+  const products = sheet.getDataRange().getValues();
+  const businessIndex = CONFIG.COLUMNS.PRODUCTS.length - 1;
+  const defaultBiz = getDefaultBusiness().id;
+  const nameLower = String(productName).toLowerCase().trim();
+  
+  for (let i = 1; i < products.length; i++) {
+    const rowBusinessId = getRowBusinessId(products[i], businessIndex, defaultBiz);
+    if (rowBusinessId !== businessId) continue;
+    if (String(products[i][1]).toLowerCase().trim() === nameLower) {
+      const stock = parseFloat(products[i][5]) || 0;
+      const reorder = parseFloat(products[i][6]) || 0;
+      const newStock = Math.max(0, stock - qty);
+      let status = 'in-stock';
+      if (newStock === 0) status = 'out-of-stock';
+      else if (newStock <= reorder) status = 'low-stock';
+      
+      sheet.getRange(i + 1, 6).setValue(newStock);
+      sheet.getRange(i + 1, 8).setValue(status);
+      return;
+    }
+  }
+}
+
 function saveProduct(data, token, headers) {
   try {
     const userData = getUserByToken(token);
+    const businessId = userData ? userData.businessId : getDefaultBusiness().id;
     const sheet = getSheet(CONFIG.TABS.PRODUCTS);
     
     const id = 'PRD' + Date.now();
@@ -1004,7 +1076,8 @@ function saveProduct(data, token, headers) {
       reorder,
       status,
       parseFloat(data.costPrice) || 0,
-      new Date()
+      new Date(),
+      businessId
     ]);
     
     logAudit('CREATE_PRODUCT', userData.userId, 'Product', id, {}, data, '');
@@ -1018,11 +1091,18 @@ function saveProduct(data, token, headers) {
 function updateProduct(data, token, headers) {
   try {
     const userData = getUserByToken(token);
+    const businessId = userData ? userData.businessId : getDefaultBusiness().id;
     const sheet = getSheet(CONFIG.TABS.PRODUCTS);
     const products = sheet.getDataRange().getValues();
+    const businessIndex = CONFIG.COLUMNS.PRODUCTS.length - 1;
+    const defaultBiz = getDefaultBusiness().id;
     
     for (let i = 1; i < products.length; i++) {
       if (products[i][0] === data.id) {
+        const rowBusinessId = getRowBusinessId(products[i], businessIndex, defaultBiz);
+        if (rowBusinessId !== businessId) {
+          return jsonResponse(false, 'Access denied', {}, headers);
+        }
         const stock = parseFloat(data.stock) || 0;
         const reorder = parseFloat(data.reorder) || 0;
         let status = 'in-stock';
@@ -1053,11 +1133,18 @@ function updateProduct(data, token, headers) {
 function updateProductStock(productId, newStock, token, headers) {
   try {
     const userData = getUserByToken(token);
+    const businessId = userData ? userData.businessId : getDefaultBusiness().id;
     const sheet = getSheet(CONFIG.TABS.PRODUCTS);
     const products = sheet.getDataRange().getValues();
+    const businessIndex = CONFIG.COLUMNS.PRODUCTS.length - 1;
+    const defaultBiz = getDefaultBusiness().id;
     
     for (let i = 1; i < products.length; i++) {
       if (products[i][0] === productId) {
+        const rowBusinessId = getRowBusinessId(products[i], businessIndex, defaultBiz);
+        if (rowBusinessId !== businessId) {
+          return jsonResponse(false, 'Access denied', {}, headers);
+        }
         const stock = parseFloat(newStock) || 0;
         const reorder = parseFloat(products[i][6]) || 0;
         let status = 'in-stock';
@@ -1082,6 +1169,7 @@ function updateProductStock(productId, newStock, token, headers) {
 function saveLead(data, token, headers) {
   try {
     const userData = getUserByToken(token);
+    const businessId = userData ? userData.businessId : getDefaultBusiness().id;
     const sheet = getSheet(CONFIG.TABS.LEADS);
     
     const id = 'LED' + Date.now();
@@ -1095,8 +1183,9 @@ function saveLead(data, token, headers) {
       parseFloat(data.value) || 0,
       data.status || 'New',
       sanitizeInput(data.notes),
-      data.assignedTo || '',
-      new Date()
+      data.assignedTo || userData.userId,
+      new Date(),
+      businessId
     ]);
     
     logAudit('CREATE_LEAD', userData.userId, 'Lead', id, {}, data, '');
@@ -1110,11 +1199,18 @@ function saveLead(data, token, headers) {
 function updateLeadStatus(leadId, status, token, headers) {
   try {
     const userData = getUserByToken(token);
+    const businessId = userData ? userData.businessId : getDefaultBusiness().id;
     const sheet = getSheet(CONFIG.TABS.LEADS);
     const leads = sheet.getDataRange().getValues();
+    const businessIndex = CONFIG.COLUMNS.LEADS.length - 1;
+    const defaultBiz = getDefaultBusiness().id;
     
     for (let i = 1; i < leads.length; i++) {
       if (leads[i][0] === leadId) {
+        const rowBusinessId = getRowBusinessId(leads[i], businessIndex, defaultBiz);
+        if (rowBusinessId !== businessId) {
+          return jsonResponse(false, 'Access denied', {}, headers);
+        }
         sheet.getRange(i + 1, 7).setValue(status);
         logAudit('UPDATE_LEAD_STATUS', userData.userId, 'Lead', leadId, { status: leads[i][6] }, { status: status }, '');
         return jsonResponse(true, 'Lead status updated!', {}, headers);
@@ -1130,6 +1226,7 @@ function updateLeadStatus(leadId, status, token, headers) {
 function saveExpense(data, token, e, headers) {
   try {
     const userData = getUserByToken(token);
+    const businessId = userData ? userData.businessId : getDefaultBusiness().id;
     const sheet = getSheet(CONFIG.TABS.EXPENSES);
     
     const id = 'EXP' + Date.now();
@@ -1142,7 +1239,8 @@ function saveExpense(data, token, e, headers) {
       sanitizeInput(data.vendor),
       sanitizeInput(data.notes),
       data.receiptURL || '',
-      new Date()
+      new Date(),
+      businessId
     ]);
     
     logAudit('CREATE_EXPENSE', userData.userId, 'Expense', id, {}, data, '');
@@ -1157,7 +1255,7 @@ function saveExpense(data, token, e, headers) {
 // DELETE OPERATIONS
 // ============================================
 
-function deleteRecord(sheetName, id, token, entityType, headers) {
+function deleteRecord(sheetName, id, token, entityType, headers, businessId) {
   try {
     const sheet = getSheet(sheetName);
     if (!sheet) {
@@ -1165,9 +1263,17 @@ function deleteRecord(sheetName, id, token, entityType, headers) {
     }
     
     const data = sheet.getDataRange().getValues();
+    const defaultBiz = getDefaultBusiness().id;
+    const businessIndex = getBusinessIndexForSheet(sheetName);
     
     for (let i = data.length - 1; i >= 1; i--) {
       if (data[i][0] === id) {
+        if (businessIndex >= 0) {
+          const rowBusinessId = getRowBusinessId(data[i], businessIndex, defaultBiz);
+          if (rowBusinessId !== businessId) {
+            return jsonResponse(false, 'Access denied', {}, headers);
+          }
+        }
         if (entityType === 'User' && data[i][0] === getUserByToken(token).userId) {
           return jsonResponse(false, 'Cannot delete yourself', {}, headers);
         }
@@ -1187,31 +1293,41 @@ function deleteRecord(sheetName, id, token, entityType, headers) {
 }
 
 function deleteSale(id, token, headers) {
-  return deleteRecord(CONFIG.TABS.SALES, id, token, 'Sale', headers);
+  const userData = getUserByToken(token);
+  const businessId = userData ? userData.businessId : getDefaultBusiness().id;
+  return deleteRecord(CONFIG.TABS.SALES, id, token, 'Sale', headers, businessId);
 }
 
 function deleteProduct(id, token, headers) {
-  return deleteRecord(CONFIG.TABS.PRODUCTS, id, token, 'Product', headers);
+  const userData = getUserByToken(token);
+  const businessId = userData ? userData.businessId : getDefaultBusiness().id;
+  return deleteRecord(CONFIG.TABS.PRODUCTS, id, token, 'Product', headers, businessId);
 }
 
 function deleteLead(id, token, headers) {
-  return deleteRecord(CONFIG.TABS.LEADS, id, token, 'Lead', headers);
+  const userData = getUserByToken(token);
+  const businessId = userData ? userData.businessId : getDefaultBusiness().id;
+  return deleteRecord(CONFIG.TABS.LEADS, id, token, 'Lead', headers, businessId);
 }
 
 function deleteExpense(id, token, headers) {
-  return deleteRecord(CONFIG.TABS.EXPENSES, id, token, 'Expense', headers);
+  const userData = getUserByToken(token);
+  const businessId = userData ? userData.businessId : getDefaultBusiness().id;
+  return deleteRecord(CONFIG.TABS.EXPENSES, id, token, 'Expense', headers, businessId);
 }
 
 // ============================================
 // ANALYTICS & DASHBOARD
 // ============================================
 
-function getDashboardStats(headers) {
+function getDashboardStats(headers, token) {
   try {
-    const sales = getSalesData();
-    const products = getProductsData();
-    const leads = getLeadsData();
-    const expenses = getExpensesData();
+    const userData = getUserByToken(token);
+    const businessId = userData ? userData.businessId : getDefaultBusiness().id;
+    const sales = getSalesData(businessId);
+    const products = getProductsData(businessId);
+    const leads = getLeadsData(businessId);
+    const expenses = getExpensesData(businessId);
     
     const totalRevenue = sales.reduce((sum, s) => sum + (parseFloat(s.total) || 0), 0);
     const totalExpenses = expenses.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
@@ -1250,9 +1366,11 @@ function getDashboardStats(headers) {
   }
 }
 
-function getMonthlySalesData(headers) {
+function getMonthlySalesData(headers, token) {
   try {
-    const sales = getSalesData();
+    const userData = getUserByToken(token);
+    const businessId = userData ? userData.businessId : getDefaultBusiness().id;
+    const sales = getSalesData(businessId);
     const monthlyData = {};
     
     sales.forEach(sale => {
@@ -1273,13 +1391,19 @@ function getMonthlySalesData(headers) {
 // SETTINGS & BACKUP
 // ============================================
 
-function getSettings(headers) {
+function getSettings(headers, token) {
   try {
+    const userData = getUserByToken(token);
+    const businessId = userData ? userData.businessId : getDefaultBusiness().id;
+    const businessIndex = CONFIG.COLUMNS.SETTINGS.length - 1;
+    const defaultBiz = getDefaultBusiness().id;
     const sheet = getSheet(CONFIG.TABS.SETTINGS);
     const data = sheet.getDataRange().getValues();
     const settings = {};
     
     for (let i = 1; i < data.length; i++) {
+      const rowBusinessId = getRowBusinessId(data[i], businessIndex, defaultBiz);
+      if (rowBusinessId !== businessId) continue;
       settings[data[i][0]] = data[i][1];
     }
     
@@ -1293,6 +1417,7 @@ function saveSettings(data, token, headers) {
   try {
     const userData = getUserByToken(token);
     const currentUser = getUserById(userData.userId);
+    const businessId = currentUser.businessId || getDefaultBusiness().id;
     
     if (currentUser.role !== 'Owner') {
       return jsonResponse(false, 'Only Owners can modify settings', {}, headers);
@@ -1305,7 +1430,8 @@ function saveSettings(data, token, headers) {
       let found = false;
       
       for (let i = 1; i < existingData.length; i++) {
-        if (existingData[i][0] === key) {
+        const rowBusinessId = getRowBusinessId(existingData[i], CONFIG.COLUMNS.SETTINGS.length - 1, getDefaultBusiness().id);
+        if (existingData[i][0] === key && rowBusinessId === businessId) {
           sheet.getRange(i + 1, 2).setValue(data[key]);
           sheet.getRange(i + 1, 3).setValue(currentUser.id);
           sheet.getRange(i + 1, 4).setValue(new Date());
@@ -1315,7 +1441,7 @@ function saveSettings(data, token, headers) {
       }
       
       if (!found) {
-        sheet.appendRow([key, data[key], currentUser.id, new Date()]);
+        sheet.appendRow([key, data[key], currentUser.id, new Date(), businessId]);
       }
     }
     
@@ -1364,6 +1490,14 @@ function getSheet(name, headers = null) {
       sheet = ss.insertSheet(name);
       if (headers && CONFIG.COLUMNS[headers]) {
         sheet.appendRow(CONFIG.COLUMNS[headers]);
+      }
+    } else if (headers && CONFIG.COLUMNS[headers]) {
+      const expected = CONFIG.COLUMNS[headers];
+      const lastCol = sheet.getLastColumn();
+      const existing = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+      if (existing.length < expected.length) {
+        const missing = expected.slice(existing.length);
+        sheet.getRange(1, existing.length + 1, 1, missing.length).setValues([missing]);
       }
     }
     

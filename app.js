@@ -377,6 +377,10 @@ function updateUserUI() {
     if (brandName) {
         brandName.textContent = Store.user.businessName || 'Business';
     }
+    const brandMini = document.getElementById('brand-mini-text');
+    if (brandMini) {
+        brandMini.textContent = Store.user.businessName || 'Business';
+    }
     const businessName = document.getElementById('business-name-display');
     if (businessName) {
         businessName.textContent = Store.user.businessName || '-';
