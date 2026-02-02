@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="">
+    <title>Sarbajeet SaaS - Business Management System</title>
+    
+    <!-- Favicon -->
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+    
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body data-theme="ocean" data-mode="light">
+
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="loading-screen">
+        <div class="loader"></div>
+        <p>Loading Business OS...</p>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <div id="app">
+        <!-- Auth View -->
+        <div id="auth-view" class="view auth-view hidden">
+            <div class="auth-container">
+                <div class="auth-brand">
+                    <div class="logo-morph">
+                        <span class="material-icons-round">business_center</span>
+                    </div>
+                    <h1>Sarbajeet SaaS</h1>
+                    <p>Business Management System</p>
+                </div>
+                
+                <div class="auth-tabs" role="tablist">
+                    <button class="auth-tab active" onclick="switchAuthTab('login')" role="tab" aria-selected="true" id="tab-login">Sign In</button>
+                    <button class="auth-tab" onclick="switchAuthTab('signup')" role="tab" aria-selected="false" id="tab-signup">Create Account</button>
+                </div>
+
+                <form id="login-form" class="auth-form active" onsubmit="handleLogin(event)" aria-labelledby="tab-login">
+                    <div class="input-float">
+                        <input type="email" id="login-email" placeholder=" " required autocomplete="email" aria-label="Email Address">
+                        <label>Email Address</label>
+                        <span class="material-icons-round input-icon">email</span>
+                    </div>
+                    
+                    <div class="input-float">
+                        <input type="password" id="login-password" placeholder=" " required autocomplete="current-password" aria-label="Password">
+                        <label>Password</label>
+                        <span class="material-icons-round input-icon">lock</span>
+                        <button type="button" class="toggle-password" onclick="togglePassword('login-password')" aria-label="Toggle password visibility">
+                            <span class="material-icons-round">visibility_off</span>
+                        </button>
+                    </div>
+                    
+                    <div class="error-msg" id="login-error" role="alert"></div>
+                    
+                    <button type="submit" class="btn btn-primary" id="btn-login">
+                        <span>Sign In</span>
+                    </button>
+                </form>
+                
+                <form id="signup-form" class="auth-form" onsubmit="handleSignup(event)" aria-labelledby="tab-signup">
+                    <div class="input-float">
+                        <input type="text" id="signup-name" placeholder=" " required autocomplete="name" aria-label="Full Name">
+                        <label>Full Name</label>
+                        <span class="material-icons-round input-icon">person</span>
+                    </div>
+                    
+                    <div class="input-float">
+                        <input type="email" id="signup-email" placeholder=" " required autocomplete="email" aria-label="Email Address">
+                        <label>Email Address</label>
+                        <span class="material-icons-round input-icon">email</span>
+                    </div>
+                    
+                    <div class="input-float">
+                        <input type="password" id="signup-password" placeholder=" " required minlength="6" autocomplete="new-password" aria-label="Create Password">
+                        <label>Create Password</label>
+                        <span class="material-icons-round input-icon">lock</span>
+                        <button type="button" class="toggle-password" onclick="togglePassword('signup-password')" aria-label="Toggle password visibility">
+                            <span class="material-icons-round">visibility_off</span>
+                        </button>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Account Type</label>
+                        <div class="segmented">
+                            <button type="button" class="segmented-btn active" data-signup-type="create" onclick="setSignupType('create')">Create New Business</button>
+                            <button type="button" class="segmented-btn" data-signup-type="join" onclick="setSignupType('join')">Join Existing Business</button>
+                        </div>
+                    </div>
+
+                    <div class="input-float" id="business-name-group">
+                        <input type="text" id="signup-business-name" placeholder=" " autocomplete="organization" aria-label="Business Name">
+                        <label>Business Name</label>
+                        <span class="material-icons-round input-icon">storefront</span>
+                    </div>
+
+                    <div class="input-float hidden" id="business-code-group">
+                        <input type="text" id="signup-business-code" placeholder=" " aria-label="Business Code">
+                        <label>Business Code</label>
+                        <span class="material-icons-round input-icon">confirmation_number</span>
+                    </div>
+                    
+                    <div class="error-msg" id="signup-error" role="alert"></div>
+                    
+                    <button type="submit" class="btn btn-primary" id="btn-signup">
+                        <span>Create Account</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Main App -->
+        <div id="main-view" class="view hidden">
+            <header class="app-header">
+                <button class="icon-btn menu-toggle" onclick="toggleSidebar()" aria-label="Toggle menu">
+                    <span class="material-icons-round">menu</span>
+                </button>
+                
+                <div class="brand-mini">
+                    <span class="material-icons-round">business_center</span>
+                    <span>Sarbajeet</span>
+                </div>
+                
+                <div class="header-actions">
+                    <button class="icon-btn" onclick="toggleDarkMode()" title="Toggle Dark Mode" aria-label="Toggle dark mode">
+                        <span class="material-icons-round" id="mode-icon">dark_mode</span>
+                    </button>
+                    
+                    <div class="user-menu">
+                        <div class="user-avatar" id="header-avatar" onclick="toggleUserMenu()" role="button" tabindex="0" aria-label="User menu">U</div>
+                        <div class="user-dropdown hidden" id="user-dropdown">
+                            <div class="dropdown-item" onclick="navigate('settings')">
+                                <span class="material-icons-round">palette</span>
+                                <span>Settings</span>
+                            </div>
+                            <div class="dropdown-item" onclick="logout()">
+                                <span class="material-icons-round">logout</span>
+                                <span>Logout</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <div class="app-layout">
+                <nav class="sidebar" id="sidebar">
+                    <div class="sidebar-brand">
+                        <div class="brand-icon">
+                            <span class="material-icons-round">business_center</span>
+                        </div>
+                        <div>
+                            <h3 style="font-size: 16px; font-weight: 700;" id="brand-name">Business</h3>
+                            <span style="font-size: 12px; color: var(--text-secondary);" id="user-role-display">Owner</span>
+                        </div>
+                    </div>
+                    
+                    <div class="nav-content">
+                        <div class="nav-section">
+                            <span class="section-label">Main</span>
+                            <button class="nav-item active" data-page="dashboard" onclick="navigate('dashboard')">
+                                <span class="material-icons-round">dashboard</span>
+                                <span>Dashboard</span>
+                            </button>
+                        </div>
+                        
+                        <div class="nav-section">
+                            <span class="section-label">Sales</span>
+                            <button class="nav-item" data-page="sales" onclick="navigate('sales')">
+                                <span class="material-icons-round">receipt_long</span>
+                                <span>Sales</span>
+                            </button>
+                            <button class="nav-item" data-page="leads" onclick="navigate('leads')">
+                                <span class="material-icons-round">group</span>
+                                <span>Customer Enquiries</span>
+                            </button>
+                        </div>
+                        
+                        <div class="nav-section">
+                            <span class="section-label">Inventory</span>
+                            <button class="nav-item" data-page="inventory" onclick="navigate('inventory')">
+                                <span class="material-icons-round">inventory_2</span>
+                                <span>Products</span>
+                            </button>
+                        </div>
+                        
+                        <div class="nav-section">
+                            <span class="section-label">Finance</span>
+                            <button class="nav-item" data-page="expenses" onclick="navigate('expenses')">
+                                <span class="material-icons-round">trending_down</span>
+                                <span>Expenses</span>
+                            </button>
+                            <button class="nav-item" data-page="pnl" onclick="navigate('pnl')">
+                                <span class="material-icons-round">analytics</span>
+                                <span>Profit & Loss</span>
+                            </button>
+                        </div>
+                        
+                        <div class="nav-section admin-only hidden" id="admin-menu">
+                            <span class="section-label">Administration</span>
+                            <button class="nav-item" data-page="users" onclick="navigate('users')">
+                                <span class="material-icons-round">admin_panel_settings</span>
+                                <span>User Management</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="sidebar-footer">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <div class="user-avatar" id="sidebar-avatar">U</div>
+                            <div style="flex: 1; min-width: 0;">
+                                <div style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="sidebar-name">User</div>
+                                <div style="font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="sidebar-email">user@example.com</div>
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+
+                <div class="overlay" onclick="toggleSidebar()"></div>
+
+                <main class="content">
+                    <!-- Dashboard Page -->
+                    <div id="page-dashboard" class="page active">
+                        <div class="page-header">
+                            <div>
+                                <h1>Dashboard</h1>
+                                <p class="subtitle">Business Overview</p>
+                            </div>
+                            <button class="btn btn-primary" onclick="openModal('sale')">
+                                <span class="material-icons-round">add</span>
+                                <span>New Sale</span>
+                            </button>
+                        </div>
+
+                        <div class="metrics-grid">
+                            <div class="metric-card">
+                                <div class="metric-icon">
+                                    <span class="material-icons-round">payments</span>
+                                </div>
+                                <div class="metric-details">
+                                    <span class="metric-label">Total Revenue</span>
+                                    <span class="metric-value" id="metric-revenue">?0.00</span>
+                                </div>
+                            </div>
+                            
+                            <div class="metric-card">
+                                <div class="metric-icon">
+                                    <span class="material-icons-round">account_balance</span>
+                                </div>
+                                <div class="metric-details">
+                                    <span class="metric-label">Net Profit</span>
+                                    <span class="metric-value" id="metric-profit">?0.00</span>
+                                </div>
+                            </div>
+                            
+                            <div class="metric-card">
+                                <div class="metric-icon">
+                                    <span class="material-icons-round">pending_actions</span>
+                                </div>
+                                <div class="metric-details">
+                                    <span class="metric-label">Pending</span>
+                                    <span class="metric-value" id="metric-pending">?0.00</span>
+                                </div>
+                            </div>
+                            
+                            <div class="metric-card">
+                                <div class="metric-icon">
+                                    <span class="material-icons-round">shopping_bag</span>
+                                </div>
+                                <div class="metric-details">
+                                    <span class="metric-label">Total Sales</span>
+                                    <span class="metric-value" id="metric-sales">0</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="dashboard-grid">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3>Revenue Analytics (Last 7 Days)</h3>
+                                </div>
+                                <div class="chart-container">
+                                    <canvas id="mainChart"></canvas>
+                                </div>
+                            </div>
+                            
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3>Recent Activity</h3>
+                                    <button class="btn btn-outline btn-sm" onclick="navigate('sales')">View All</button>
+                                </div>
+                                <div class="activity-list" id="recent-activity">
+                                    <div class="empty-state">
+                                        <span class="material-icons-round">inbox</span>
+                                        <p>No recent activity</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sales Page -->
+                    <div id="page-sales" class="page">
+                        <div class="page-header">
+                            <div>
+                                <h1>Sales</h1>
+                                <p class="subtitle">Manage your sales records</p>
+                            </div>
+                            <button class="btn btn-primary" onclick="openModal('sale')">
+                                <span class="material-icons-round">add</span>
+                                <span>New Sale</span>
+                            </button>
+                        </div>
+                        
+                        <div class="filters-bar">
+                            <div class="search-box">
+                                <span class="material-icons-round">search</span>
+                                <input type="text" placeholder="Search sales..." id="sale-search" onkeyup="debouncedFilterSales()">
+                            </div>
+                            <select id="sale-filter" onchange="filterSales()">
+                                <option value="all">All Status</option>
+                                <option value="Paid">Paid</option>
+                                <option value="Pending">Pending</option>
+                                <option value="Partial">Partial</option>
+                            </select>
+                        </div>
+                        
+                            <div class="data-list" id="sales-list">
+                                <div class="empty-state">
+                                    <span class="material-icons-round">receipt_long</span>
+                                    <p>No sales yet</p>
+                                </div>
+                            </div>
+                    </div>
+
+                    <!-- Inventory Page -->
+                    <div id="page-inventory" class="page">
+                        <div class="page-header">
+                            <div>
+                                <h1>Products</h1>
+                                <p class="subtitle">Manage your inventory</p>
+                            </div>
+                            <button class="btn btn-primary" onclick="openModal('product')">
+                                <span class="material-icons-round">add</span>
+                                <span>Add Product</span>
+                            </button>
+                        </div>
+                        
+                        <div class="filters-bar">
+                            <div class="search-box">
+                                <span class="material-icons-round">search</span>
+                                <input type="text" placeholder="Search products..." id="inv-search" onkeyup="debouncedFilterInventory()">
+                            </div>
+                            <select id="inv-filter" onchange="filterInventory()">
+                                <option value="all">All Products</option>
+                                <option value="low">Low Stock</option>
+                                <option value="out">Out of Stock</option>
+                            </select>
+                        </div>
+                        
+                        <div class="inventory-grid" id="inventory-list">
+                            <div class="empty-state" style="grid-column: 1 / -1;">
+                                <span class="material-icons-round">inventory_2</span>
+                                <p>No products yet</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Enquiries Page -->
+                    <div id="page-leads" class="page">
+                        <div class="page-header">
+                            <div>
+                                <h1>Customer Enquiries</h1>
+                                <p class="subtitle">Track customer enquiries</p>
+                            </div>
+                            <button class="btn btn-primary" onclick="openModal('lead')">
+                                <span class="material-icons-round">add</span>
+                                <span>Add Enquiry</span>
+                            </button>
+                        </div>
+                        
+                        <div class="pipeline-tabs">
+                            <button class="tab active" onclick="filterLeads('all')">All</button>
+                            <button class="tab" onclick="filterLeads('New')">New</button>
+                            <button class="tab" onclick="filterLeads('Contacted')">Contacted</button>
+                            <button class="tab" onclick="filterLeads('Quoted')">Quoted</button>
+                            <button class="tab" onclick="filterLeads('Negotiating')">Negotiating</button>
+                            <button class="tab" onclick="filterLeads('Won')">Won</button>
+                            <button class="tab" onclick="filterLeads('Lost')">Lost</button>
+                        </div>
+                        
+                        <div class="leads-grid" id="leads-list">
+                            <div class="empty-state" style="grid-column: 1 / -1;">
+                                <span class="material-icons-round">group</span>
+                                <p>No enquiries yet</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Expenses Page -->
+                    <div id="page-expenses" class="page">
+                        <div class="page-header">
+                            <div>
+                                <h1>Expenses</h1>
+                                <p class="subtitle">Track business spending</p>
+                            </div>
+                            <button class="btn btn-primary" onclick="openModal('expense')">
+                                <span class="material-icons-round">add</span>
+                                <span>Add Expense</span>
+                            </button>
+                        </div>
+                        <div id="expenses-list" class="data-list">
+                            <div class="empty-state">
+                                <span class="material-icons-round">receipt</span>
+                                <p>No expenses recorded</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- P&L Page -->
+                    <div id="page-pnl" class="page">
+                        <div class="page-header">
+                            <div>
+                                <h1>Profit & Loss</h1>
+                                <p class="subtitle">Financial overview</p>
+                            </div>
+                        </div>
+                        <div id="pnl-content">
+                            <div class="metrics-grid">
+                                <div class="metric-card">
+                                    <span class="metric-label">Total Revenue</span>
+                                    <span class="metric-value" id="pnl-revenue">?0.00</span>
+                                </div>
+                                <div class="metric-card">
+                                    <span class="metric-label">Total Expenses</span>
+                                    <span class="metric-value" id="pnl-expenses" style="color: var(--accent);">?0.00</span>
+                                </div>
+                                <div class="metric-card">
+                                    <span class="metric-label">Net Profit</span>
+                                    <span class="metric-value" id="pnl-profit">?0.00</span>
+                                </div>
+                                <div class="metric-card">
+                                    <span class="metric-label">Profit Margin</span>
+                                    <span class="metric-value" id="pnl-margin">0%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Users Page -->
+                    <div id="page-users" class="page">
+                        <div class="page-header">
+                            <div>
+                                <h1>User Management</h1>
+                                <p class="subtitle">Manage team access</p>
+                            </div>
+                            <button class="btn btn-primary" onclick="openModal('user')">
+                                <span class="material-icons-round">add</span>
+                                <span>Add User</span>
+                            </button>
+                        </div>
+                        <div id="users-list" class="data-list">
+                            <div class="empty-state">
+                                <span class="material-icons-round">people</span>
+                                <p>No additional users</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Settings Page -->
+                    <div id="page-settings" class="page">
+                        <div class="page-header">
+                            <div>
+                                <h1>Settings</h1>
+                                <p class="subtitle">Customize your workspace</p>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <h3 style="margin-bottom: 16px;">Appearance</h3>
+                            <div class="theme-grid">
+                                <button class="theme-card" data-theme-option="ocean" onclick="applyTheme('ocean')">
+                                    <span class="theme-swatch theme-ocean"></span>
+                                    <span>Ocean</span>
+                                </button>
+                                <button class="theme-card" data-theme-option="forest" onclick="applyTheme('forest')">
+                                    <span class="theme-swatch theme-forest"></span>
+                                    <span>Forest</span>
+                                </button>
+                                <button class="theme-card" data-theme-option="sunset" onclick="applyTheme('sunset')">
+                                    <span class="theme-swatch theme-sunset"></span>
+                                    <span>Sunset</span>
+                                </button>
+                                <button class="theme-card" data-theme-option="midnight" onclick="applyTheme('midnight')">
+                                    <span class="theme-swatch theme-midnight"></span>
+                                    <span>Midnight</span>
+                                </button>
+                                <button class="theme-card" data-theme-option="berry" onclick="applyTheme('berry')">
+                                    <span class="theme-swatch theme-berry"></span>
+                                    <span>Berry</span>
+                                </button>
+                                <button class="theme-card" data-theme-option="luxury" onclick="applyTheme('luxury')">
+                                    <span class="theme-swatch theme-luxury"></span>
+                                    <span>Luxury</span>
+                                </button>
+                            </div>
+                            <button class="btn btn-outline" onclick="toggleDarkMode()" style="margin-top: 16px;">
+                                <span class="material-icons-round">dark_mode</span>
+                                <span>Toggle Dark Mode</span>
+                            </button>
+                        </div>
+
+                        <div class="card">
+                            <h3 style="margin-bottom: 16px;">Business</h3>
+                            <div class="info-row">
+                                <span class="info-label">Business Name</span>
+                                <span class="info-value" id="business-name-display">-</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="info-label">Business Code</span>
+                                <span class="info-value" id="business-code-display">-</span>
+                                <button class="btn btn-outline btn-sm" onclick="copyBusinessCode()">Copy</button>
+                            </div>
+                        </div>
+                    </div>
+                </main>
+            </div>
+        </div>
+
+        <!-- Modal Overlay -->
+        <div id="modal-overlay" class="modal-overlay hidden" onclick="closeModal()"></div>
+        
+        <!-- Sale Modal -->
+        <div id="modal-sale" class="modal hidden" role="dialog" aria-modal="true">
+            <div class="modal-header">
+                <h2>Create Sale</h2>
+                <button class="icon-btn" onclick="closeModal()" aria-label="Close">
+                    <span class="material-icons-round">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="sale-form" onsubmit="event.preventDefault();">
+                    <div class="form-group">
+                        <label>Customer Details</label>
+                        <div class="input-group">
+                            <span class="material-icons-round">person</span>
+                            <input type="text" id="sale-customer-name" placeholder="Customer Name" required>
+                        </div>
+                        <div class="input-group">
+                            <span class="material-icons-round">phone</span>
+                            <input type="tel" id="sale-phone" placeholder="Phone Number">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Product Details</label>
+                        <div class="input-group">
+                            <span class="material-icons-round">inventory_2</span>
+                            <input type="text" id="sale-product" placeholder="Product Name" required list="product-list">
+                            <datalist id="product-list"></datalist>
+                        </div>
+                        <div class="form-row">
+                            <div class="input-group">
+                                <span class="material-icons-round">numbers</span>
+                                <input type="number" id="sale-qty" placeholder="Qty" value="1" min="1" step="1" oninput="calculateSaleTotal()">
+                            </div>
+                            <div class="input-group">
+                                <span class="material-icons-round">currency_rupee</span>
+                                <input type="number" id="sale-price" placeholder="Price" required min="0.01" step="0.01" oninput="calculateSaleTotal()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="total-box">
+                        <span>Total Amount</span>
+                        <strong id="sale-total-display">?0.00</strong>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Payment Status</label>
+                        <select id="sale-status" style="width: 100%; padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface);">
+                            <option value="Paid">Paid</option>
+                            <option value="Pending">Pending</option>
+                            <option value="Partial">Partial</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Notes</label>
+                        <textarea id="sale-notes" rows="3" placeholder="Additional details..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+                <button class="btn btn-primary" id="btn-submit-sale" onclick="submitSale()">Save Sale</button>
+            </div>
+        </div>
+
+        <!-- Product Modal -->
+        <div id="modal-product" class="modal hidden" role="dialog" aria-modal="true">
+            <div class="modal-header">
+                <h2>Add Product</h2>
+                <button class="icon-btn" onclick="closeModal()" aria-label="Close">
+                    <span class="material-icons-round">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="product-form" onsubmit="event.preventDefault();">
+                    <div class="input-group">
+                        <span class="material-icons-round">label</span>
+                        <input type="text" id="prod-name" placeholder="Product Name" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="input-group">
+                            <input type="text" id="prod-sku" placeholder="Product Code (optional)" style="padding-left: 16px;">
+                        </div>
+                        <div class="input-group">
+                            <select id="prod-category" style="padding-left: 16px;">
+                                <option value="General">General</option>
+                                <option value="Software">Software</option>
+                                <option value="Hardware">Hardware</option>
+                                <option value="Service">Service</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="input-group">
+                            <span class="material-icons-round">currency_rupee</span>
+                            <input type="number" id="prod-price" placeholder="Price" required min="0" step="0.01">
+                        </div>
+                        <div class="input-group">
+                            <span class="material-icons-round">inventory</span>
+                            <input type="number" id="prod-stock" placeholder="Stock" value="0" min="0" step="1">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <span class="material-icons-round">warning</span>
+                        <input type="number" id="prod-reorder" placeholder="Low Stock Alert Level" value="5" min="0" step="1">
+                    </div>
+                    <div class="input-group">
+                        <span class="material-icons-round">currency_rupee</span>
+                        <input type="number" id="prod-cost" placeholder="Cost Price (optional)" min="0" step="0.01">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+                <button class="btn btn-primary" id="btn-submit-product" onclick="submitProduct()">Save Product</button>
+            </div>
+        </div>
+
+        <!-- Enquiry Modal -->
+        <div id="modal-lead" class="modal hidden" role="dialog" aria-modal="true">
+            <div class="modal-header">
+                <h2>Add Enquiry</h2>
+                <button class="icon-btn" onclick="closeModal()" aria-label="Close">
+                    <span class="material-icons-round">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="lead-form" onsubmit="event.preventDefault();">
+                    <div class="input-group">
+                        <span class="material-icons-round">person</span>
+                        <input type="text" id="lead-name" placeholder="Contact Name" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="input-group">
+                            <span class="material-icons-round">phone</span>
+                            <input type="tel" id="lead-phone" placeholder="Phone" required>
+                        </div>
+                        <div class="input-group">
+                            <span class="material-icons-round">email</span>
+                            <input type="email" id="lead-email" placeholder="Email">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <span class="material-icons-round">business</span>
+                        <input type="text" id="lead-company" placeholder="Company">
+                    </div>
+                    <div class="form-row">
+                        <div class="input-group">
+                            <span class="material-icons-round">currency_rupee</span>
+                            <input type="number" id="lead-value" placeholder="Expected Value" min="0" step="0.01">
+                        </div>
+                        <div class="input-group">
+                            <select id="lead-status" style="padding-left: 16px;">
+                                <option value="New">New</option>
+                                <option value="Contacted">Contacted</option>
+                                <option value="Quoted">Quoted</option>
+                                <option value="Negotiating">Negotiating</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <textarea id="lead-notes" placeholder="Notes" rows="3" style="padding-left: 16px;"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+                <button class="btn btn-primary" id="btn-submit-lead" onclick="submitLead()">Save Enquiry</button>
+            </div>
+        </div>
+
+        <!-- User Modal -->
+        <div id="modal-user" class="modal hidden" role="dialog" aria-modal="true">
+            <div class="modal-header">
+                <h2>Add User</h2>
+                <button class="icon-btn" onclick="closeModal()" aria-label="Close">
+                    <span class="material-icons-round">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="user-form" onsubmit="event.preventDefault();">
+                    <div class="input-group">
+                        <span class="material-icons-round">person</span>
+                        <input type="text" id="user-name" placeholder="Full Name" required>
+                    </div>
+                    <div class="input-group">
+                        <span class="material-icons-round">email</span>
+                        <input type="email" id="user-email" placeholder="Email" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="input-group">
+                            <span class="material-icons-round">lock</span>
+                            <input type="password" id="user-password" placeholder="Password" required minlength="6">
+                        </div>
+                        <div class="input-group">
+                            <select id="user-role" style="padding-left: 16px;">
+                                <option value="Viewer">Viewer</option>
+                                <option value="Sales">Sales</option>
+                                <option value="Manager">Manager</option>
+                                <option value="Owner">Owner</option>
+                            </select>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+                <button class="btn btn-primary" id="btn-submit-user" onclick="submitUser()">Create User</button>
+            </div>
+        </div>
+
+        <!-- Expense Modal -->
+        <div id="modal-expense" class="modal hidden" role="dialog" aria-modal="true">
+            <div class="modal-header">
+                <h2>Add Expense</h2>
+                <button class="icon-btn" onclick="closeModal()" aria-label="Close">
+                    <span class="material-icons-round">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="expense-form" onsubmit="event.preventDefault();">
+                    <div class="input-group">
+                        <span class="material-icons-round">category</span>
+                        <select id="exp-category" style="padding-left: 48px;">
+                            <option value="Rent">Rent</option>
+                            <option value="Salary">Salary</option>
+                            <option value="Utilities">Utilities</option>
+                            <option value="Marketing">Marketing</option>
+                            <option value="Software">Software</option>
+                            <option value="Travel">Travel</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <div class="input-group">
+                            <span class="material-icons-round">currency_rupee</span>
+                            <input type="number" id="exp-amount" placeholder="Amount" required min="0.01" step="0.01">
+                        </div>
+                        <div class="input-group">
+                            <span class="material-icons-round">calendar_today</span>
+                            <input type="date" id="exp-date" required>
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <span class="material-icons-round">store</span>
+                        <input type="text" id="exp-vendor" placeholder="Vendor/Payee">
+                    </div>
+                    <div class="input-group">
+                        <textarea id="exp-notes" placeholder="Notes" rows="2" style="padding-left: 16px;"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+                <button class="btn btn-primary" id="btn-submit-expense" onclick="submitExpense()">Save Expense</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js" defer></script>
+</body>
+</html>
